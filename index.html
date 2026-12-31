@@ -1,4 +1,4 @@
- 
+
 
 <!DOCTYPE html>
 
@@ -10,21 +10,35 @@
 
 <meta name="viewport" content="width=device-width, initial-scale=1">
 
-<title>Fartskontroll</title>
+<meta name="apple-mobile-web-app-capable" content="yes">
+
+<title>Fartskontroll 0.2</title>
+
+<script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.22.0/dist/tf.min.js"></script>
+
+<script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/coco-ssd@2.2.3/dist/coco-ssd.min.js"></script>
 
 <style>
 
-body{background:#111827;color:white;font-family:system-ui;padding:15px}
+*{box-sizing:border-box}
 
-h1{text-align:center}
+body{background:#101827;color:white;font-family:system-ui;margin:0;padding:14px}
 
-button{background:#2563eb;color:white;border:0;border-radius:10px;padding:14px;margin:5px;font-size:16px}
+h1{text-align:center;margin:8px}
 
-input{font-size:18px;width:80px;padding:6px}
+small{color:#aab5c5}
+
+button{background:#2563eb;color:white;border:0;border-radius:12px;padding:14px;font-size:16px;margin:4px}
+
+input{font-size:18px;padding:6px;width:85px}
+
+input[type=range]{width:65%}
+
+#camera{position:relative;border-radius:12px;overflow:hidden}
 
 video{width:100%;display:block}
 
-#camera{position:relative;overflow:hidden;border-radius:12px}
+canvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 
 .line{position:absolute;top:0;bottom:0;width:3px;background:#facc15}
 
@@ -32,11 +46,13 @@ video{width:100%;display:block}
 
 #b{left:75%}
 
-#speed{font-size:64px;text-align:center;font-weight:bold}
+#speed{text-align:center;font-size:65px;font-weight:bold}
 
-#status,#stats{text-align:center}
+#status,#stability,#stats{text-align:center;padding:8px}
 
-label{display:block;margin:15px 0}
+label{display:block;margin:14px 0}
+
+.panel{background:#1e293b;border-radius:12px;padding:12px;margin:10px 0}
 
 </style>
 
@@ -46,11 +62,17 @@ label{display:block;margin:15px 0}
 
 <h1>Fartskontroll</h1>
 
-<button onclick="startCamera()">Åpne kamera</button>
+<center><small>AI-versjon 0.2</small></center>
+
+<button onclick="start()">Åpne kamera og AI</button>
+
+<div id="stability">⚪ Stabilitet ukjent</div>
 
 <div id="camera">
 
-<video id="video" autoplay playsinline muted></video>
+<video id="video" autoplay muted playsinline></video>
+
+<canvas id="overlay"></canvas>
 
 <div class="line" id="a"></div>
 
@@ -58,13 +80,19 @@ label{display:block;margin:15px 0}
 
 </div>
 
-<label>Avstand (meter):
+<div id="speed">-- km/t</div>
 
-<input id="distance" type="number" min="1" value="10">
+<div id="status">Klar til oppstart</div>
+
+<div class="panel">
+
+<label>Avstand (meter)
+
+<input id="distance" type="number" min="0.1" step="0.1" value="10">
 
 </label>
 
-<label>Fartsgrense:
+<label>Fartsgrense
 
 <input id="limit" type="number" min="1" value="50">
 
@@ -72,265 +100,463 @@ label{display:block;margin:15px 0}
 
 <label>Linje A
 
-<input type="range" min="5" max="95" value="25" oninput="move('a',this.value)">
+<input id="ra" type="range" min="5" max="95" value="25" oninput="adjust()">
 
 </label>
 
 <label>Linje B
 
-<input type="range" min="5" max="95" value="75" oninput="move('b',this.value)">
+<input id="rb" type="range" min="5" max="95" value="75" oninput="adjust()">
 
 </label>
 
-<button onclick="arm()">Automatisk måling</button>
+<label><input id="sound" type="checkbox" style="width:auto"> Lydvarsel</label>
 
-<button onclick="manual()">Manuell passering</button>
+</div>
 
-<p id="status">Åpne kameraet for å starte</p>
+<button id="toggle" onclick="toggle()">Start måling</button>
 
-<div id="speed">-- km/t</div>
+<button onclick="reset()">Nullstill</button>
 
-<p id="stats">Antall biler: 0</p>
+<button onclick="exportCSV()">Eksporter CSV</button>
 
-<button onclick="exportCSV()">Eksporter statistikk</button>
+<div class="panel" id="stats"></div>
 
-<p>Testversjon 0.1 – ikke godkjent fartsmåling. Hold mobilen stille. Mål én bil om gangen.</p>
+<small>Eksperimentell fartsmåler. Hold kameraet fast. Bruk kjent avstand langs kjørebanen. Målingene er ikke godkjente fartskontroller.</small>
 
 <script>
 
-const el=id=>document.getElementById(id);
+const $=id=>document.getElementById(id);
 
-const video=el('video');
+const video=$('video');
 
-const canvas=document.createElement('canvas');
+const canvas=$('overlay');
 
-canvas.width=320;
+const ctx=canvas.getContext('2d');
 
-canvas.height=180;
+let model=null,stream=null,active=false,busy=false,starting=false;
 
-const ctx=canvas.getContext('2d',{willReadFrequently:true});
+let tracks=[],nextId=1,lastMotion=0,lastSensor=0;
 
-let previous=null;
-
-let enabled=false;
-
-let first=null;
-
-let manualStart=null;
-
-let cooldown=0;
-
-let oldHits=[false,false];
-
-let results=[];
-
-async function startCamera(){
+let sensor=false,audio=null,results=[];
 
 try{
 
-if(video.srcObject)video.srcObject.getTracks().forEach(t=>t.stop());
+results=JSON.parse(localStorage.getItem('fart02')||'[]');
 
-video.srcObject=await navigator.mediaDevices.getUserMedia({
+}catch(e){}
 
-video:{facingMode:{ideal:'environment'},frameRate:{ideal:60}},audio:false});
+function status(s){$('status').textContent=s}
+
+function adjust(){
+
+$('a').style.left=$('ra').value+'%';
+
+$('b').style.left=$('rb').value+'%';
+
+tracks=[];
+
+}
+
+$('distance').oninput=()=>tracks=[];
+
+$('limit').oninput=()=>tracks=[];
+
+async function start(){
+
+if(starting||model)return;
+
+starting=true;
+
+try{
+
+if(typeof DeviceMotionEvent!=='undefined'){
+
+let permission='granted';
+
+if(typeof DeviceMotionEvent.requestPermission==='function'){
+
+try{permission=await DeviceMotionEvent.requestPermission()}
+
+catch(e){permission='denied'}
+
+}
+
+if(permission==='granted'){
+
+window.addEventListener('devicemotion',motion);
+
+}
+
+}
+
+stream=await navigator.mediaDevices.getUserMedia({
+
+video:{facingMode:{ideal:'environment'},width:{ideal:1280},height:{ideal:720}},
+
+audio:false});
+
+video.srcObject=stream;
 
 await video.play();
 
-el('status').textContent='Kamera klart';
+status('Laster AI-modell. Vent litt...');
+
+await tf.ready();
+
+model=await cocoSsd.load({base:'lite_mobilenet_v2'});
+
+status('AI klar. Kalibrer avstanden.');
+
+loop();
 
 }catch(e){
 
-el('status').textContent='Kamerafeil: '+e.message;
+status('Oppstartsfeil: '+e.message);
 
-}}
+if(stream)stream.getTracks().forEach(t=>t.stop());
 
-function move(id,value){
-
-el(id).style.left=value+'%';
-
-enabled=false;
-
-first=null;
-
-el('status').textContent='Linjer justert. Start måling på nytt.';
+}finally{starting=false}
 
 }
 
-function arm(){
+function motion(e){
 
-if(!video.videoWidth){
+const r=e.rotationRate;
 
-el('status').textContent='Åpne kamera først';
+const a=e.acceleration;
 
-return;
+let valid=false;
 
-}
+let rotation=0,acceleration=0;
 
-if(!(Number(el('distance').value)>0)){
+if(r&&[r.alpha,r.beta,r.gamma].every(Number.isFinite)){
 
-el('status').textContent='Oppgi gyldig avstand';
+rotation=Math.hypot(r.alpha,r.beta,r.gamma);
 
-return;
-
-}
-
-enabled=!enabled;
-
-first=null;
-
-previous=null;
-
-oldHits=[false,false];
-
-cooldown=0;
-
-el('status').textContent=enabled?'Venter på bil':'Måling stoppet';
+valid=true;
 
 }
 
-function record(dt){
+if(a&&[a.x,a.y,a.z].every(Number.isFinite)){
 
-const distance=Number(el('distance').value);
+acceleration=Math.hypot(a.x,a.y,a.z);
 
-if(!(dt>0&&distance>0))return;
+valid=true;
 
-const speed=distance/dt*3.6;
+}
 
-if(!Number.isFinite(speed))return;
+if(!valid)return;
 
-const limit=Number(el('limit').value);
+sensor=true;
 
-results.push({time:new Date().toISOString(),speed,limit});
+lastSensor=performance.now();
 
-el('speed').textContent=speed.toFixed(1)+' km/t';
+if(rotation>5||acceleration>0.6){
 
-el('speed').style.color=speed>limit?'#ef4444':'#22c55e';
+lastMotion=lastSensor;
 
-const avg=results.reduce((s,r)=>s+r.speed,0)/results.length;
+tracks=[];
 
-const max=Math.max(...results.map(r=>r.speed));
+}
+
+}
+
+function stable(){
+
+return sensor&&performance.now()-lastSensor<1500&&performance.now()-lastMotion>1000;
+
+}
+
+setInterval(()=>{
+
+const known=sensor&&performance.now()-lastSensor<1500;
+
+$('stability').textContent=!known?'⚪ Bevegelsessensor utilgjengelig':stable()?'🟢 Mobil stabil':'🔴 Hold mobilen stille';
+
+},200);
+
+function toggle(){
+
+if(!model){status('Åpne kamera og AI først');return}
+
+if(!(Number($('distance').value)>0)||Math.abs(Number($('ra').value)-Number($('rb').value))<5){
+
+status('Kontroller avstand og målelinjer');return
+
+}
+
+active=!active;
+
+tracks=[];
+
+$('toggle').textContent=active?'Stopp måling':'Start måling';
+
+status(active?'Venter på kjøretøy':'Måling stoppet');
+
+try{
+
+audio=audio||new(window.AudioContext||window.webkitAudioContext)();
+
+audio.resume();
+
+}catch(e){}
+
+}
+
+function beep(){
+
+if(!audio||!$('sound').checked)return;
+
+const o=audio.createOscillator();
+
+const g=audio.createGain();
+
+o.frequency.value=850;
+
+g.gain.value=0.12;
+
+o.connect(g);
+
+g.connect(audio.destination);
+
+o.start();
+
+o.stop(audio.currentTime+0.25);
+
+}
+
+function record(dt,kind){
+
+if(dt<0.15||dt>20)return;
+
+const speed=Number($('distance').value)/dt*3.6;
+
+if(!Number.isFinite(speed)||speed<1||speed>250)return;
+
+const limit=Number($('limit').value);
+
+results.push({time:new Date().toISOString(),speed,limit,kind});
+
+$('speed').textContent=speed.toFixed(1)+' km/t';
+
+$('speed').style.color=speed>limit?'#ef4444':'#22c55e';
+
+if(speed>limit)beep();
+
+status('Kjøretøy målt – estimert hastighet');
+
+save();
+
+}
+
+function save(){
+
+try{localStorage.setItem('fart02',JSON.stringify(results))}catch(e){}
+
+stats();
+
+}
+
+function stats(){
+
+const n=results.length;
+
+const avg=n?results.reduce((s,r)=>s+r.speed,0)/n:0;
+
+const max=n?Math.max(...results.map(r=>r.speed)):0;
 
 const over=results.filter(r=>r.speed>r.limit).length;
 
-el('stats').textContent='Antall: '+results.length+' | Snitt: '+avg.toFixed(1)+' | Maks: '+max.toFixed(1)+' | Over grensen: '+over;
-
-el('status').textContent='Måling registrert';
+$('stats').textContent='Antall: '+n+' | Snitt: '+avg.toFixed(1)+' | Maks: '+max.toFixed(1)+' | Over grensen: '+over;
 
 }
 
-function manual(){
+function reset(){
 
-enabled=false;
+if(!confirm('Slette målehistorikken?'))return;
+
+results=[];
+
+tracks=[];
+
+$('speed').textContent='-- km/t';
+
+$('speed').style.color='white';
+
+save();
+
+}
+
+function iou(a,b){
+
+const x=Math.max(a[0],b[0]),y=Math.max(a[1],b[1]);
+
+const w=Math.max(0,Math.min(a[0]+a[2],b[0]+b[2])-x);
+
+const h=Math.max(0,Math.min(a[1]+a[3],b[1]+b[3])-y);
+
+return w*h/(a[2]*a[3]+b[2]*b[3]-w*h||1);
+
+}
+
+async function loop(){
+
+if(busy)return;
+
+busy=true;
+
+try{
+
+if(video.readyState>=2){
+
+const w=video.videoWidth,h=video.videoHeight;
+
+canvas.width=w;canvas.height=h;
 
 const now=performance.now();
 
-if(manualStart===null){
+const snapshot=document.createElement('canvas');
 
-manualStart=now;
+snapshot.width=w;snapshot.height=h;
 
-el('status').textContent='Trykk igjen ved neste linje';
+snapshot.getContext('2d').drawImage(video,0,0,w,h);
+
+const predictions=await model.detect(snapshot,20,0.5);
+
+const vehicles=predictions.filter(p=>['car','truck','bus','motorcycle'].includes(p.class));
+
+const known=sensor&&performance.now()-lastSensor<1500;
+
+const canMeasure=active&&known&&stable()&&lastMotion<now;
+
+if(!canMeasure)tracks=[];
+
+if(active&&!known)status('Måling krever tilgang til bevegelsessensor');
+
+const lines=[Number($('ra').value)/100,Number($('rb').value)/100];
+
+const used=new Set();
+
+tracks=tracks.filter(t=>now-t.time<700);
+
+for(const p of vehicles){
+
+const [x,y,bw,bh]=p.bbox;
+
+const cx=(x+bw/2)/w;
+
+ctx.strokeStyle='#4ade80';
+
+ctx.lineWidth=Math.max(3,w/300);
+
+ctx.strokeRect(x,y,bw,bh);
+
+ctx.font=Math.max(16,w/45)+'px sans-serif';
+
+ctx.fillStyle='#4ade80';
+
+ctx.fillText(p.class+' '+Math.round(p.score*100)+'%',x,Math.max(25,y-5));
+
+if(!canMeasure)continue;
+
+let best=null,score=0.15;
+
+for(const t of tracks){
+
+if(used.has(t.id)||t.kind!==p.class)continue;
+
+const s=iou(t.box,p.bbox);
+
+if(s>score){score=s;best=t}
+
+}
+
+if(!best){
+
+best={id:nextId++,x:cx,time:now,box:p.bbox,kind:p.class,first:null,done:false};
+
+tracks.push(best);
 
 }else{
 
-record((now-manualStart)/1000);
+const crossings=[];
 
-manualStart=null;
+if(now-best.time<=350&&cx!==best.x){
 
-}}
+lines.forEach((line,i)=>{
 
-function scan(now){
+if((best.x<line&&cx>=line)||(best.x>line&&cx<=line)){
 
-if(enabled&&video.readyState>=2){
+const fraction=(line-best.x)/(cx-best.x);
 
-ctx.drawImage(video,0,0,320,180);
+crossings.push({line:i,time:best.time+fraction*(now-best.time),direction:Math.sign(cx-best.x)});
 
-const data=ctx.getImageData(0,0,320,180).data;
-
-if(previous){
-
-const hits=['a','b'].map(id=>{
-
-const x=Math.round(parseFloat(el(id).style.left||(id==='a'?'25':'75'))*3.2);
-
-let changed=0,total=0;
-
-for(let y=45;y<150;y+=3){
-
-for(let j=Math.max(0,x-3);j<Math.min(320,x+4);j++){
-
-const i=(y*320+j)*4;
-
-const diff=Math.abs(data[i]-previous[i])+Math.abs(data[i+1]-previous[i+1])+Math.abs(data[i+2]-previous[i+2]);
-
-if(diff>90)changed++;
-
-total++;
-
-}}
-
-return changed/total>0.15;
+}
 
 });
 
-const edges=hits.map((h,i)=>h&&!oldHits[i]);
+}else{best.first=null}
 
-if(first&&now-first.time>10000)first=null;
+crossings.sort((a,b)=>a.time-b.time);
 
-if(now>cooldown){
+for(const c of crossings){
 
-if(!first&&edges[0]!==edges[1]){
+if(best.done)break;
 
-first={line:edges[0]?0:1,time:now};
+if(!best.first){best.first=c}
 
-el('status').textContent='Første linje passert';
+else if(c.line!==best.first.line&&c.direction===best.first.direction){
 
-}else if(first&&edges[1-first.line]){
+record((c.time-best.first.time)/1000,p.class);
 
-record((now-first.time)/1000);
+best.done=true;
 
-first=null;
-
-cooldown=now+1500;
-
-}}
-
-oldHits=hits;
+}else{best.first=c}
 
 }
 
-previous=data;
+best.x=cx;
+
+best.time=now;
+
+best.box=p.bbox;
+
+}
+
+used.add(best.id);
 
 }
 
 }
 
-function loop(now){
+}catch(e){status('AI-feil: '+e.message)}
 
-scan(now);
+finally{
 
-requestAnimationFrame(loop);
+busy=false;
+
+setTimeout(loop,30);
 
 }
 
-requestAnimationFrame(loop);
+}
 
 function exportCSV(){
 
-const csv='Tid;Hastighet;Fartsgrense\n'+results.map(r=>r.time+';'+r.speed.toFixed(1).replace('.',',')+';'+r.limit).join('\n');
+const csv='Tid;Hastighet;Fartsgrense;Type\n'+results.map(r=>r.time+';'+r.speed.toFixed(1).replace('.',',')+';'+r.limit+';'+r.kind).join('\n');
 
 const url=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));
 
-const link=document.createElement('a');
+const a=document.createElement('a');
 
-link.href=url;
-
-link.download='fartskontroll.csv';
-
-link.click();
+a.href=url;a.download='fartskontroll.csv';a.click();
 
 setTimeout(()=>URL.revokeObjectURL(url),1000);
 
 }
+
+stats();
 
 </script>
 
