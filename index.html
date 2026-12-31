@@ -10,35 +10,49 @@
 
 <meta name="viewport" content="width=device-width,initial-scale=1">
 
-<title>Fartskontroll 0.4</title>
+<title>Fartskontroll 0.5</title>
 
 <style>
 
+*{box-sizing:border-box}
+
 body{background:#101820;color:#eee;font:16px system-ui;margin:12px}
 
-main{max-width:900px;margin:auto}
+main{max-width:950px;margin:auto}
 
 button,input,select{font:inherit;padding:10px;border-radius:8px;border:1px solid #64748b}
 
-button{background:#16734c;color:white}
+button{background:#16734c;color:white;margin:3px}
 
-label{display:block;margin:8px 0}
+input,select{max-width:100%}
+
+label{display:block;margin:10px 0}
 
 #view{position:relative}
 
-video{width:100%;display:block}
+video{width:100%;display:block;border-radius:8px}
 
 canvas{position:absolute;inset:0;width:100%;height:100%}
 
-#speed{font-size:52px;color:#75e7a6;text-align:center}
+#speed{font-size:56px;font-weight:bold;color:#75e7a6;text-align:center}
 
-section{background:#202c38;padding:12px;border-radius:10px;margin:10px 0}
+section,details{background:#202c38;padding:12px;border-radius:10px;margin:10px 0}
 
 small{color:#bac8d5}
 
-input[type=number]{width:90px}
+input[type=number]{width:95px}
 
 #log{white-space:pre-wrap;font-size:13px}
+
+.stats{display:grid;grid-template-columns:repeat(3,1fr);text-align:center;gap:8px}
+
+.stats strong{display:block;font-size:25px;color:#75e7a6}
+
+.entry{display:flex;justify-content:space-between;border-bottom:1px solid #465362;padding:9px 0}
+
+#detail,#motion,#result{text-align:center;margin:6px}
+
+summary{cursor:pointer;font-weight:bold}
 
 </style>
 
@@ -52,7 +66,7 @@ input[type=number]{width:90px}
 
 <main>
 
-<h2>Fartskontroll 0.4 – testversjon</h2>
+<h2>Fartskontroll 0.5</h2>
 
 <button id="start">Start kamera og AI</button>
 
@@ -70,21 +84,41 @@ input[type=number]{width:90px}
 
 <section>
 
+<small>Estimert hastighet</small>
+
 <div id="speed">-- km/t</div>
 
-<div id="detail">Ingen måling</div>
+<div id="detail">Venter på bil</div>
 
 <div id="motion">Stabilitet: ukjent</div>
+
+<div id="result">Ingen avsluttet måling</div>
 
 </section>
 
 <section>
 
+<div class="stats">
+
+<div><small>Antall biler</small><strong id="count">0</strong></div>
+
+<div><small>Snitt km/t</small><strong id="average">--</strong></div>
+
+<div><small>Maks km/t</small><strong id="maximum">--</strong></div>
+
+</div>
+
+</section>
+
+<details>
+
+<summary>Innstillinger</summary>
+
 <label>Kamera
 
 <select id="camera">
 
-<option value="">Bakre kamera (standard)</option>
+<option value="">Bakre kamera</option>
 
 </select>
 
@@ -94,7 +128,7 @@ input[type=number]{width:90px}
 
 <select id="mode">
 
-<option value="auto">Automatisk (eksperimentell)</option>
+<option value="auto">Automatisk</option>
 
 <option value="front">Forfra / bakfra</option>
 
@@ -104,21 +138,55 @@ input[type=number]{width:90px}
 
 </label>
 
-<label>Horisontal synsvinkel (grader)
+<label>Stabilisering
 
-<input id="fov" type="number" min="35" max="130" value="65">
+<select id="filter">
+
+<option value="1.2">Rask</option>
+
+<option value="2.2" selected>Normal</option>
+
+<option value="3">Ekstra stabil</option>
+
+</select>
 
 </label>
 
-<label>Billengde (m)
+<label>Bevegelsesfølsomhet
 
-<input id="length" type="number" min="2" max="7" step="0.1" value="4.5">
+<select id="sensitivity">
+
+<option value="strict">Høy</option>
+
+<option value="normal" selected>Normal</option>
+
+<option value="low">Lav – håndholdt</option>
+
+</select>
 
 </label>
 
-<label>Bilbredde (m)
+<label>Synsvinkel
 
-<input id="width" type="number" min="1" max="3" step="0.1" value="1.85">
+<input id="fov" type="number" min="35" max="130" value="65">°
+
+</label>
+
+<label>Billengde
+
+<input id="length" type="number" min="2" max="7" step="0.1" value="4.5"> m
+
+</label>
+
+<label>Bilbredde
+
+<input id="width" type="number" min="1" max="3" step="0.05" value="1.85"> m
+
+</label>
+
+<label>Referansehastighet
+
+<input id="reference" type="number" value="30"> km/t
 
 </label>
 
@@ -126,41 +194,47 @@ input[type=number]{width:90px}
 
 <input id="test" type="checkbox" checked>
 
-Vis usikre estimater
+Vis usikre målinger
 
 </label>
 
-<label>Referansehastighet (km/t)
+<button id="calibrate">Kalibrer kamera</button>
 
-<input id="reference" type="number" min="0" value="30">
+<button id="focus">Forsøk fast fokus</button>
 
-</label>
+<p id="focusstatus"></p>
 
-<button id="calibrate">Kalibrer synsvinkel</button>
-
-<small>
-
-Hold telefonen stille. Kalibrering: parker en bil rett foran kameraet, mål avstand til fronten og bilens bredde. Ikke stå i kjørebanen.
-
-</small>
-
-</section>
+</details>
 
 <section>
 
-<b>Feilsøking</b>
+<b>Siste registrerte biler</b>
 
-<div id="log">Ingen data</div>
+<div id="history"></div>
+
+<button id="clear">Nullstill statistikk</button>
+
+<button id="export">Eksporter CSV</button>
 
 </section>
 
+<details open>
+
+<summary>Feilsøking</summary>
+
+<div id="log">Ingen data</div>
+
+</details>
+
 <small>
 
-Eksperimentell måling, ikke godkjent fartsmåler.
+Eksperimentell fartsmåler.
 
-Ukjent bilstørrelse, perspektiv, kamerabevegelse og feil synsvinkel kan gi store feil.
+Hastighet og avstand er estimater.
 
-Bruk fra et trygt sted utenfor veien.
+Ikke bruk som bevis på fartsovertredelser.
+
+Stå trygt utenfor kjørebanen.
 
 </small>
 
@@ -168,569 +242,997 @@ Bruk fra et trygt sted utenfor veien.
 
 <script>
 
-const $ = id => document.getElementById(id);
+const $=id=>document.getElementById(id);
 
-const v = $('video');
+const v=$('video');
 
-const c = $('overlay');
+const c=$('overlay');
 
-const ctx = c.getContext('2d');
+const ctx=c.getContext('2d');
 
-let model;
+const num=id=>Number($(id).value);
 
-let stream;
+let model,stream;
 
-let running = false;
+let running=false;
 
-let generation = 0;
+let generation=0;
 
-let tracks = [];
+let tracks=[];
 
-let lastMotion = 0;
+let nextId=1;
 
-let motionSeen = 0;
+let motionSeen=0;
 
-let lastFrame = 0;
+let lastMotion=-Infinity;
 
-let latest = null;
+let lastFrame=0;
 
-const num = id => Number($(id).value);
+let lastDisplay=0;
 
-function log(s) {
+let latest=null;
 
-  $('log').textContent = s;
+let history=[];
+
+try{
+
+ history=JSON.parse(
+
+ localStorage.getItem('fart05')||'[]'
+
+ );
+
+ if(!Array.isArray(history))history=[];
+
+}catch(e){history=[]}
+
+function median(a){
+
+ if(!a.length)return NaN;
+
+ let b=[...a].sort((x,y)=>x-y);
+
+ let m=Math.floor(b.length/2);
+
+ return b.length%2?b[m]:(b[m-1]+b[m])/2;
 
 }
 
-function reset() {
+function clamp(x,a,b){
 
-  tracks = [];
-
-  latest = null;
-
-  $('speed').textContent = '-- km/t';
-
-  $('detail').textContent = 'Ingen måling';
+ return Math.max(a,Math.min(b,x));
 
 }
 
-window.addEventListener('devicemotion', e => {
+function renderHistory(){
 
-  const r = e.rotationRate;
+ $('count').textContent=history.length;
 
-  const a = e.acceleration;
+ $('average').textContent=history.length
 
-  motionSeen = performance.now();
+ ?(history.reduce((s,h)=>s+h.speed,0)
 
-  if (
+ /history.length).toFixed(1):'--';
 
-    (r && Math.hypot(
+ $('maximum').textContent=history.length
 
-      r.alpha || 0,
+ ?Math.max(...history.map(h=>h.speed))
 
-      r.beta || 0,
+ .toFixed(1):'--';
 
-      r.gamma || 0
+ $('history').replaceChildren();
 
-    ) > 12) ||
+ for(let h of history.slice(-15).reverse()){
 
-    (a && Math.hypot(
+  let row=document.createElement('div');
 
-      a.x || 0,
+  row.className='entry';
 
-      a.y || 0,
+  let a=document.createElement('span');
 
-      a.z || 0
+  a.textContent=h.direction+' · '+h.time;
 
-    ) > 1.2)
+  let b=document.createElement('strong');
 
-  ) {
+  b.textContent=h.speed.toFixed(1)+' km/t';
 
-    lastMotion = motionSeen;
+  row.append(a,b);
 
-  }
+  $('history').append(row);
+
+ }
+
+ try{
+
+ localStorage.setItem(
+
+ 'fart05',JSON.stringify(history)
+
+ );
+
+ }catch(e){}
+
+}
+
+renderHistory();
+
+$('clear').onclick=()=>{
+
+ if(confirm('Slette alle registrerte målinger?')){
+
+  history=[];
+
+  renderHistory();
+
+ }
+
+};
+
+$('export').onclick=()=>{
+
+ let csv='Tid;Hastighet km/t;Retning;Punkter\n';
+
+ for(let h of history){
+
+  csv+=h.date+';'+
+
+  h.speed.toFixed(1).replace('.',',')+';'+
+
+  h.direction+';'+h.points+'\n';
+
+ }
+
+ let blob=new Blob(
+
+ ['\uFEFF'+csv],
+
+ {type:'text/csv;charset=utf-8'}
+
+ );
+
+ let url=URL.createObjectURL(blob);
+
+ let a=document.createElement('a');
+
+ a.href=url;
+
+ a.download='fartskontroll.csv';
+
+ a.click();
+
+ setTimeout(()=>URL.revokeObjectURL(url),5000);
+
+};
+
+window.addEventListener('devicemotion',e=>{
+
+ motionSeen=performance.now();
+
+ let r=e.rotationRate;
+
+ let a=e.acceleration;
+
+ let limits={
+
+ strict:[5,.6],
+
+ normal:[12,1.2],
+
+ low:[20,2]
+
+ }[$('sensitivity').value];
+
+ if(
+
+ (r&&Math.hypot(
+
+ r.alpha||0,r.beta||0,r.gamma||0
+
+ )>limits[0])||
+
+ (a&&Math.hypot(
+
+ a.x||0,a.y||0,a.z||0
+
+ )>limits[1])
+
+ ){
+
+ lastMotion=motionSeen;
+
+ }
 
 });
 
-function iou(a, b) {
+function iou(a,b){
 
-  let x = Math.max(a[0], b[0]);
+ let x=Math.max(a[0],b[0]);
 
-  let y = Math.max(a[1], b[1]);
+ let y=Math.max(a[1],b[1]);
 
-  let w = Math.max(0,
+ let w=Math.max(0,
 
-    Math.min(a[0]+a[2], b[0]+b[2])-x
+ Math.min(a[0]+a[2],b[0]+b[2])-x);
 
-  );
+ let h=Math.max(0,
 
-  let h = Math.max(0,
+ Math.min(a[1]+a[3],b[1]+b[3])-y);
 
-    Math.min(a[1]+a[3], b[1]+b[3])-y
+ return w*h/
 
-  );
-
-  return w*h /
-
-    (a[2]*a[3]+b[2]*b[3]-w*h || 1);
+ (a[2]*a[3]+b[2]*b[3]-w*h||1);
 
 }
 
-function median(a) {
+function center(b){
 
-  let b = [...a].sort((x,y)=>x-y);
-
-  return b[Math.floor(b.length/2)];
+ return [b[0]+b[2]/2,b[1]+b[3]/2];
 
 }
 
-function slope(p,k) {
+function matchScore(tr,b,t){
 
-  let t = p.map(x=>x.t-p[0].t);
+ let dt=t-tr.last;
 
-  let m = t.reduce((a,b)=>a+b,0)/t.length;
+ if(dt>.65)return -1;
 
-  let y = p.reduce((a,b)=>a+b[k],0)/p.length;
+ let a=center(tr.b);
 
-  return t.reduce(
+ let q=center(b);
 
-    (a,b,i)=>a+(b-m)*(p[i][k]-y),0
+ let predicted=[
 
-  ) / (
+ a[0]+tr.dx*dt,
 
-    t.reduce((a,b)=>a+(b-m)**2,0)||1
+ a[1]+tr.dy*dt
 
-  );
+ ];
+
+ let dist=Math.hypot(
+
+ q[0]-predicted[0],
+
+ q[1]-predicted[1]
+
+ );
+
+ let scale=Math.max(
+
+ tr.b[2],b[2],25
+
+ );
+
+ let ratio=b[2]/tr.b[2];
+
+ if(ratio<.45||ratio>2.2)return -1;
+
+ if(dist>scale*.85)return -1;
+
+ return iou(tr.b,b)+
+
+ .6*(1-dist/(scale*.85));
 
 }
 
-function measure(tr,t) {
+function robustSlope(p,key){
 
-  let p = tr.samples.filter(s=>t-s.t<1.5);
+ let slopes=[];
 
-  if (
+ for(let i=0;i<p.length;i++){
 
-    p.length<4 ||
+  for(let j=i+1;j<p.length;j++){
 
-    p.at(-1).t-p[0].t<.35
+   let dt=p[j].t-p[i].t;
 
-  ) {
+   if(dt>=.25){
 
-    return 'Venter på flere sporingspunkter: '+p.length;
+    slopes.push(
 
-  }
-
-  let vx = slope(p,'x');
-
-  let vz = slope(p,'z');
-
-  let speed = 3.6*Math.hypot(vx,vz);
-
-  let z = p.at(-1).z;
-
-  let reasons = [];
-
-  if (
-
-    !motionSeen ||
-
-    performance.now()-motionSeen>1500
-
-  ) {
-
-    reasons.push('bevegelsessensor utilgjengelig');
-
-  }
-
-  if(p.some(s=>s.edge))
-
-    reasons.push('bil delvis utenfor bildet');
-
-  if(p.some(s=>s.moving))
-
-    reasons.push('kamerabevegelse');
-
-  if(p.some(s=>s.mode!==p[0].mode))
-
-    reasons.push('skiftende bilvinkel');
-
-  if(
-
-    speed>180 ||
-
-    speed<2 ||
-
-    !Number.isFinite(speed)
-
-  ) {
-
-    reasons.push('hastighet utenfor testområde');
-
-  }
-
-  let dt = p.at(-1).t-p[0].t;
-
-  let residual = Math.sqrt(
-
-    p.reduce((sum,s)=>
-
-      sum+
-
-      (s.x-p[0].x-vx*(s.t-p[0].t))**2+
-
-      (s.z-p[0].z-vz*(s.t-p[0].t))**2,
-
-    0)/p.length
-
-  );
-
-  if(
-
-    residual>Math.max(.5,speed/3.6*dt*.25)
-
-  ) {
-
-    reasons.push('ujevn sporing');
-
-  }
-
-  let direction =
-
-    Math.abs(vz)>Math.abs(vx)*1.2
-
-    ? (vz<0?'Mot deg':'Fra deg')
-
-    : 'Fra siden / skrått';
-
-  if(!reasons.length || $('test').checked) {
-
-    $('speed').textContent =
-
-      Number.isFinite(speed)
-
-      ? speed.toFixed(1)+' km/t'
-
-      : '--';
-
-    $('detail').textContent =
-
-      direction+
-
-      ' · ca. '+z.toFixed(1)+' m dybde'+
-
-      ' · '+(
-
-        reasons.length
-
-        ? 'Usikker'
-
-        : 'Foreløpig estimat'
-
-      )+
-
-      ' · avvik fra referanse: '+
-
-      (speed-num('reference')).toFixed(1)+
-
-      ' km/t';
-
-  }
-
-  return 'Punkter: '+p.length+
-
-    ' | tid: '+dt.toFixed(2)+' s\n'+
-
-    'Sidefart: '+(vx*3.6).toFixed(1)+
-
-    ' | dybdefart: '+(vz*3.6).toFixed(1)+
-
-    ' km/t\n'+
-
-    (
-
-      reasons.length
-
-      ? 'Usikker: '+reasons.join(', ')
-
-      : 'Ingen interne advarsler (ikke verifisert)'
+    (p[j][key]-p[i][key])/dt
 
     );
 
-}
-
-async function loop(g) {
-
-  if(!running || g!==generation) return;
-
-  try {
-
-    let now = performance.now();
-
-    let t = now/1000;
-
-    let W = v.videoWidth;
-
-    let H = v.videoHeight;
-
-    if(!W) {
-
-      requestAnimationFrame(()=>loop(g));
-
-      return;
-
-    }
-
-    if(c.width!==W || c.height!==H) {
-
-      c.width=W;
-
-      c.height=H;
-
-    }
-
-    let predictions =
-
-      await model.detect(v,10,.45);
-
-    if(!running || g!==generation) return;
-
-    ctx.clearRect(0,0,W,H);
-
-    let moving = now-lastMotion<500;
-
-    $('motion').textContent =
-
-      'Stabilitet: '+
-
-      (
-
-        !motionSeen || now-motionSeen>1500
-
-        ? 'ukjent'
-
-        : moving
-
-          ? 'bevegelse'
-
-          : 'grønn'
-
-      )+
-
-      ' | AI '+
-
-      (
-
-        lastFrame
-
-        ? 1000/(now-lastFrame)
-
-        : 0
-
-      ).toFixed(1)+' fps';
-
-    lastFrame=now;
-
-    tracks=tracks.filter(q=>t-q.last<.6);
-
-    let used=new Set();
-
-    let messages=[];
-
-    let f=W/(
-
-      2*Math.tan(num('fov')*Math.PI/360)
-
-    );
-
-    for(let d of predictions.filter(d=>
-
-      ['car','truck','bus','motorcycle']
-
-      .includes(d.class)
-
-    )) {
-
-      let b=d.bbox;
-
-      let [x,y,w,h]=b;
-
-      ctx.strokeStyle='#55ff99';
-
-      ctx.lineWidth=3;
-
-      ctx.strokeRect(...b);
-
-      ctx.font='18px sans-serif';
-
-      ctx.fillStyle='#55ff99';
-
-      ctx.fillText(
-
-        d.class,x,Math.max(18,y-4)
-
-      );
-
-      if(d.class!=='car') {
-
-        messages.push(
-
-          d.class+
-
-          ': bare personbil støttes i denne testen'
-
-        );
-
-        continue;
-
-      }
-
-      let tr=tracks
-
-        .filter(q=>!used.has(q))
-
-        .map(q=>({q,s:iou(q.b,b)}))
-
-        .sort((a,b)=>b.s-a.s)[0];
-
-      tr=tr && tr.s>.06 ? tr.q : null;
-
-      if(!tr) {
-
-        tr={
-
-          b,
-
-          last:t,
-
-          samples:[]
-
-        };
-
-        tracks.push(tr);
-
-      }
-
-      used.add(tr);
-
-      tr.b=b;
-
-      tr.last=t;
-
-      let mode=$('mode').value;
-
-      if(mode==='auto') {
-
-        mode=w/h>1.8?'side':'front';
-
-      }
-
-      let size=mode==='side'
-
-        ? num('length')
-
-        : num('width');
-
-      let z=f*size/w;
-
-      let X=(x+w/2-W/2)*z/f;
-
-      let edge=
-
-        x<W*.015 ||
-
-        x+w>W*.985 ||
-
-        y<H*.01 ||
-
-        y+h>H*.99;
-
-      latest={w,W,edge,mode};
-
-      if(
-
-        !Number.isFinite(z) ||
-
-        z<=0 ||
-
-        w<20
-
-      ) {
-
-        messages.push(
-
-          'Bil for liten eller ugyldig kalibrering'
-
-        );
-
-        continue;
-
-      }
-
-      tr.samples.push({
-
-        t,
-
-        x:X,
-
-        z,
-
-        edge,
-
-        moving,
-
-        mode
-
-      });
-
-      tr.samples=tr.samples.filter(
-
-        s=>t-s.t<2
-
-      );
-
-      messages.push(measure(tr,t));
-
-    }
-
-    log(
-
-      messages.join('\n---\n') ||
-
-      'Ingen bil gjenkjent'
-
-    );
-
-  } catch(e) {
-
-    log('AI-feil: '+e.message);
+   }
 
   }
 
-  if(running && g===generation) {
+ }
 
-    requestAnimationFrame(()=>loop(g));
-
-  }
+ return median(slopes);
 
 }
 
-function stop() {
+function finish(tr){
 
-  running=false;
+ if(tr.saved)return;
 
-  generation++;
+ tr.saved=true;
 
-  if(stream) {
+ if(tr.good.length<3)return;
 
-    stream.getTracks().forEach(t=>t.stop());
+ let speed=median(
 
-  }
+ tr.good.map(x=>x.speed)
 
-  stream=null;
+ );
 
-  v.srcObject=null;
+ let best=tr.good.reduce((a,b)=>
 
-  $('status').textContent='Stoppet';
+ Math.abs(a.speed-speed)<
+
+ Math.abs(b.speed-speed)?a:b
+
+ );
+
+ let now=new Date();
+
+ let item={
+
+ speed,
+
+ direction:best.direction,
+
+ points:best.points,
+
+ time:now.toLocaleTimeString('no-NO'),
+
+ date:now.toISOString()
+
+ };
+
+ history.push(item);
+
+ if(history.length>2000)history.shift();
+
+ renderHistory();
+
+ $('result').textContent=
+
+ 'Siste bil: '+speed.toFixed(1)+
+
+ ' km/t · '+best.direction;
+
+}
+
+function reset(){
+
+ tracks=[];
+
+ latest=null;
+
+ lastDisplay=0;
+
+ $('speed').textContent='-- km/t';
+
+ $('detail').textContent='Venter på bil';
+
+}
+
+function measure(tr,t){
+
+ let p=tr.samples.filter(
+
+ s=>t-s.t<=num('filter')
+
+ );
+
+ if(p.length<4||
+
+ p.at(-1).t-p[0].t<.35){
+
+ return 'Bil '+tr.id+
+
+ ': venter på punkter ('+p.length+')';
+
+ }
+
+ let vx=robustSlope(p,'x');
+
+ let vz=robustSlope(p,'z');
+
+ let raw=3.6*Math.hypot(vx,vz);
+
+ if(!Number.isFinite(raw)){
+
+ return 'For få gyldige målepunkter';
+
+ }
+
+ let direction=
+
+ Math.abs(vz)>Math.abs(vx)*1.2
+
+ ?(vz<0?'Mot deg':'Fra deg')
+
+ :'Fra siden / skrått';
+
+ let dt=p.at(-1).t-p[0].t;
+
+ let ix=median(
+
+ p.map(s=>s.x-vx*(s.t-p[0].t))
+
+ );
+
+ let iz=median(
+
+ p.map(s=>s.z-vz*(s.t-p[0].t))
+
+ );
+
+ let errors=p.map(s=>Math.hypot(
+
+ s.x-ix-vx*(s.t-p[0].t),
+
+ s.z-iz-vz*(s.t-p[0].t)
+
+ ));
+
+ let residual=median(errors);
+
+ let reasons=[];
+
+ if(!motionSeen||
+
+ performance.now()-motionSeen>1500){
+
+ reasons.push('Ingen bevegelsessensor');
+
+ }
+
+ if(p.some(s=>s.moving)){
+
+ reasons.push('Kamerabevegelse');
+
+ }
+
+ if(raw<2||raw>180){
+
+ reasons.push('Urealistisk fart');
+
+ }
+
+ if(residual>Math.max(
+
+ .45,raw/3.6*dt*.18
+
+ )){
+
+ reasons.push('Ujevn sporing');
+
+ }
+
+ if(dt<.65){
+
+ reasons.push('Kort måletid');
+
+ }
+
+ if(p.length<6){
+
+ reasons.push('Få målepunkter');
+
+ }
+
+ if(tr.angleChanged){
+
+ reasons.push('Endret bilvinkel');
+
+ }
+
+ let usable=raw>=2&&raw<=180;
+
+ if(usable){
+
+ tr.estimates.push({t,speed:raw});
+
+ tr.estimates=tr.estimates.filter(
+
+ s=>t-s.t<=1.2
+
+ );
+
+ let filtered=median(
+
+ tr.estimates.map(s=>s.speed)
+
+ );
+
+ if(!reasons.length&&
+
+ t-tr.lastGood>=.25){
+
+  tr.good.push({
+
+   speed:filtered,
+
+   direction,
+
+   points:p.length
+
+  });
+
+  tr.lastGood=t;
+
+ }
+
+ if(
+
+ (!reasons.length||$('test').checked)&&
+
+ performance.now()-lastDisplay>500
+
+ ){
+
+  lastDisplay=performance.now();
+
+  $('speed').textContent=
+
+  filtered.toFixed(1)+' km/t';
+
+  $('detail').textContent=
+
+  direction+
+
+  ' · ca. '+Math.hypot(
+
+  p.at(-1).x,p.at(-1).z
+
+  ).toFixed(1)+' m'+
+
+  ' · '+(reasons.length
+
+  ?'Usikker':'Foreløpig estimat');
+
+ }
+
+ return 'Bil '+tr.id+
+
+ '\nRetning: '+direction+
+
+ '\nPunkter: '+p.length+
+
+ '\nMåletid: '+dt.toFixed(2)+' s'+
+
+ '\nUfiltrert: '+raw.toFixed(1)+' km/t'+
+
+ '\nFiltrert: '+filtered.toFixed(1)+' km/t'+
+
+ '\nAvvik fra referanse: '+
+
+ (filtered-num('reference')).toFixed(1)+
+
+ ' km/t'+
+
+ '\nSporingsavvik: '+residual.toFixed(2)+' m'+
+
+ '\nGyldige estimater: '+tr.good.length+
+
+ '\n'+(reasons.length
+
+ ?reasons.join(', ')
+
+ :'Ingen interne advarsler');
+
+ }
+
+ return 'Forkastet: '+reasons.join(', ');
+
+}
+
+async function loop(g){
+
+ if(!running||g!==generation)return;
+
+ try{
+
+ let now=performance.now();
+
+ let t=now/1000;
+
+ let W=v.videoWidth;
+
+ let H=v.videoHeight;
+
+ if(!W){
+
+ requestAnimationFrame(()=>loop(g));
+
+ return;
+
+ }
+
+ if(c.width!==W||c.height!==H){
+
+ c.width=W;
+
+ c.height=H;
+
+ reset();
+
+ }
+
+ let predictions=await model.detect(v,15,.40);
+
+ if(!running||g!==generation)return;
+
+ ctx.clearRect(0,0,W,H);
+
+ let moving=now-lastMotion<500;
+
+ let sensorOK=motionSeen&&
+
+ now-motionSeen<1500;
+
+ $('motion').textContent=
+
+ 'Stabilitet: '+
+
+ (!sensorOK?'Ukjent':
+
+ moving?'Bevegelse':'Grønn')+
+
+ ' | AI '+
+
+ (lastFrame?1000/(now-lastFrame):0)
+
+ .toFixed(1)+' fps';
+
+ lastFrame=now;
+
+ for(let tr of tracks){
+
+ if(t-tr.last>.65)finish(tr);
+
+ }
+
+ tracks=tracks.filter(
+
+ tr=>t-tr.last<=.65
+
+ );
+
+ let used=new Set();
+
+ let messages=[];
+
+ let f=W/(
+
+ 2*Math.tan(num('fov')*Math.PI/360)
+
+ );
+
+ for(let d of predictions.filter(
+
+ d=>['car','truck','bus','motorcycle']
+
+ .includes(d.class)
+
+ )){
+
+ let b=d.bbox;
+
+ let [x,y,w,h]=b;
+
+ if(d.class!=='car'){
+
+ ctx.strokeStyle='#eab308';
+
+ ctx.lineWidth=2;
+
+ ctx.strokeRect(...b);
+
+ messages.push(
+
+ d.class+': størrelse ikke kalibrert'
+
+ );
+
+ continue;
+
+ }
+
+ let candidate=tracks
+
+ .filter(tr=>!used.has(tr))
+
+ .map(tr=>({
+
+ tr,score:matchScore(tr,b,t)
+
+ }))
+
+ .sort((a,b)=>b.score-a.score)[0];
+
+ let tr=candidate&&candidate.score>.12
+
+ ?candidate.tr:null;
+
+ if(!tr){
+
+ tr={
+
+ id:nextId++,
+
+ b:[...b],
+
+ smooth:[...b],
+
+ last:t,
+
+ dx:0,
+
+ dy:0,
+
+ samples:[],
+
+ estimates:[],
+
+ good:[],
+
+ ratios:[],
+
+ mode:null,
+
+ lastGood:-Infinity,
+
+ angleChanged:false,
+
+ saved:false
+
+ };
+
+ tracks.push(tr);
+
+ }else{
+
+ let dt=Math.max(.03,t-tr.last);
+
+ let a=center(tr.b);
+
+ let q=center(b);
+
+ tr.dx=.5*tr.dx+.5*(q[0]-a[0])/dt;
+
+ tr.dy=.5*tr.dy+.5*(q[1]-a[1])/dt;
+
+ tr.smooth=tr.smooth.map(
+
+ (old,i)=>old*.30+b[i]*.70
+
+ );
+
+ tr.b=[...b];
+
+ tr.last=t;
+
+ }
+
+ used.add(tr);
+
+ let edge=
+
+ x<W*.015||
+
+ x+w>W*.985||
+
+ y<H*.01||
+
+ y+h>H*.99;
+
+ ctx.strokeStyle=edge
+
+ ?'#eab308':'#55ff99';
+
+ ctx.lineWidth=3;
+
+ ctx.strokeRect(...tr.smooth);
+
+ ctx.font='17px sans-serif';
+
+ ctx.fillStyle=ctx.strokeStyle;
+
+ ctx.fillText(
+
+ 'Bil '+tr.id+
+
+ ' · '+Math.round(d.score*100)+'%',
+
+ tr.smooth[0],
+
+ Math.max(18,tr.smooth[1]-5)
+
+ );
+
+ if(edge){
+
+ messages.push(
+
+ 'Bil '+tr.id+
+
+ ': delvis utenfor bildet'
+
+ );
+
+ continue;
+
+ }
+
+ if(w<20||h<10){
+
+ messages.push('Bil for liten');
+
+ continue;
+
+ }
+
+ tr.ratios.push(w/h);
+
+ if(tr.ratios.length>8)
+
+ tr.ratios.shift();
+
+ let mode=$('mode').value;
+
+ if(mode==='auto'){
+
+ if(!tr.mode){
+
+ if(tr.ratios.length<3){
+
+ messages.push('Analyserer bilvinkel');
+
+ continue;
+
+ }
+
+ tr.mode=median(tr.ratios)>1.8
+
+ ?'side':'front';
+
+ }
+
+ mode=tr.mode;
+
+ let ratio=median(tr.ratios);
+
+ tr.angleChanged=
+
+ (mode==='front'&&ratio>2.1)||
+
+ (mode==='side'&&ratio<1.5);
+
+ }else{
+
+ tr.mode=mode;
+
+ tr.angleChanged=false;
+
+ }
+
+ let size=mode==='side'
+
+ ?num('length'):num('width');
+
+ let z=f*size/w;
+
+ let X=(x+w/2-W/2)*z/f;
+
+ latest={w,W,edge,mode};
+
+ if(!Number.isFinite(z)||z<=0){
+
+ messages.push('Ugyldig kalibrering');
+
+ continue;
+
+ }
+
+ if(moving||!sensorOK){
+
+ tr.samples=[];
+
+ tr.estimates=[];
+
+ messages.push(
+
+ 'Bil '+tr.id+
+
+ ': venter på stabilt kamera'
+
+ );
+
+ continue;
+
+ }
+
+ if(tr.angleChanged){
+
+ tr.samples=[];
+
+ tr.estimates=[];
+
+ messages.push(
+
+ 'Bil '+tr.id+
+
+ ': bilvinkelen har endret seg'
+
+ );
+
+ continue;
+
+ }
+
+ if(tr.samples.length&&
+
+ t-tr.samples.at(-1).t>.45){
+
+ tr.samples=[];
+
+ tr.estimates=[];
+
+ }
+
+ tr.samples.push({
+
+ t,x:X,z,moving
+
+ });
+
+ tr.samples=tr.samples.filter(
+
+ s=>t-s.t<=3.2
+
+ );
+
+ messages.push(measure(tr,t));
+
+ }
+
+ $('log').textContent=
+
+ messages.join('\n\n---\n\n')||
+
+ 'Ingen bil gjenkjent';
+
+ }catch(e){
+
+ $('log').textContent=
+
+ 'AI-feil: '+e.message;
+
+ }
+
+ if(running&&g===generation){
+
+ requestAnimationFrame(()=>loop(g));
+
+ }
+
+}
+
+function stop(){
+
+ running=false;
+
+ generation++;
+
+ for(let tr of tracks)finish(tr);
+
+ tracks=[];
+
+ if(stream){
+
+ stream.getTracks().forEach(t=>t.stop());
+
+ }
+
+ stream=null;
+
+ v.srcObject=null;
+
+ $('status').textContent='Stoppet';
 
 }
 
@@ -738,203 +1240,261 @@ $('stop').onclick=stop;
 
 $('start').onclick=async()=>{
 
-  stop();
+ stop();
 
-  reset();
+ reset();
 
-  let g=generation;
+ let g=generation;
 
-  try {
+ try{
 
-    if(
+ if(
 
-      typeof DeviceMotionEvent!=='undefined' &&
+ typeof DeviceMotionEvent!=='undefined'&&
 
-      typeof DeviceMotionEvent.requestPermission==='function'
+ typeof DeviceMotionEvent.requestPermission==='function'
 
-    ) {
+ ){
 
-      try {
+ try{
 
-        await DeviceMotionEvent.requestPermission();
+ await DeviceMotionEvent.requestPermission();
 
-      } catch(e) {}
+ }catch(e){}
 
-    }
+ }
 
-    $('status').textContent='Starter kamera…';
+ $('status').textContent='Starter kamera…';
 
-    let id=$('camera').value;
+ let id=$('camera').value;
 
-    let s=await navigator.mediaDevices.getUserMedia({
+ let s=await navigator.mediaDevices.getUserMedia({
 
-      audio:false,
+ audio:false,
 
-      video:{
+ video:{
 
-        ...(
+ ...(id
 
-          id
+ ?{deviceId:{exact:id}}
 
-          ? {deviceId:{exact:id}}
+ :{facingMode:{ideal:'environment'}}),
 
-          : {facingMode:{ideal:'environment'}}
+ width:{ideal:640},
 
-        ),
+ height:{ideal:480},
 
-        width:{ideal:640},
+ frameRate:{ideal:30}
 
-        height:{ideal:480}
+ }
 
-      }
+ });
 
-    });
+ if(g!==generation){
 
-    if(g!==generation) {
+ s.getTracks().forEach(t=>t.stop());
 
-      s.getTracks().forEach(t=>t.stop());
+ return;
 
-      return;
+ }
 
-    }
+ stream=s;
 
-    stream=s;
+ v.srcObject=s;
 
-    v.srcObject=s;
+ await v.play();
 
-    await v.play();
+ let devices=
 
-    let devices=
+ await navigator.mediaDevices.enumerateDevices();
 
-      await navigator.mediaDevices.enumerateDevices();
+ $('camera').replaceChildren(
 
-    $('camera').replaceChildren(
+ new Option('Bakre kamera','')
 
-      new Option('Bakre kamera (standard)','')
+ );
 
-    );
+ devices.filter(
 
-    devices
+ d=>d.kind==='videoinput'
 
-      .filter(d=>d.kind==='videoinput')
+ ).forEach((d,i)=>
 
-      .forEach((d,i)=>
+ $('camera').add(
 
-        $('camera').add(
+ new Option(
 
-          new Option(
+ d.label||'Kamera '+(i+1),
 
-            d.label||'Kamera '+(i+1),
+ d.deviceId
 
-            d.deviceId
+ )
 
-          )
+ ));
 
-        )
+ $('camera').value=id;
 
-      );
+ $('status').textContent='Laster AI…';
 
-    $('camera').value=id;
+ if(!model){
 
-    $('status').textContent='Laster AI…';
+ model=await cocoSsd.load({
 
-    if(!model) {
+ base:'lite_mobilenet_v2'
 
-      model=await cocoSsd.load({
+ });
 
-        base:'lite_mobilenet_v2'
+ }
 
-      });
+ if(g!==generation)return;
 
-    }
+ running=true;
 
-    if(g!==generation) return;
+ lastFrame=0;
 
-    running=true;
+ $('status').textContent=
 
-    $('status').textContent='AI klar – testmodus';
+ 'AI klar – versjon 0.5';
 
-    loop(g);
+ loop(g);
 
-  } catch(e) {
+ }catch(e){
 
-    $('status').textContent=
+ $('status').textContent=
 
-      'Oppstart mislyktes: '+e.message;
+ 'Oppstart mislyktes: '+e.message;
 
-  }
+ }
 
 };
 
 $('camera').onchange=()=>{
 
-  if(running) $('start').click();
+ if(running)$('start').click();
 
 };
 
-for(let id of ['mode','fov','length','width']) {
+for(let id of [
 
-  $(id).onchange=reset;
+ 'mode','fov','length','width',
+
+ 'filter','sensitivity'
+
+ ]){
+
+ $(id).onchange=reset;
 
 }
 
+$('focus').onclick=async()=>{
+
+ try{
+
+ if(!stream)throw Error('Start kamera først');
+
+ let track=stream.getVideoTracks()[0];
+
+ let caps=track.getCapabilities
+
+ ?track.getCapabilities():{};
+
+ if(!caps.focusMode||
+
+ !caps.focusMode.includes('manual')){
+
+ throw Error(
+
+ 'Safari gir ikke tilgang til manuell fokus'
+
+ );
+
+ }
+
+ let settings=track.getSettings();
+
+ let constraint={focusMode:'manual'};
+
+ if(Number.isFinite(settings.focusDistance)){
+
+ constraint.focusDistance=settings.focusDistance;
+
+ }
+
+ await track.applyConstraints({
+
+ advanced:[constraint]
+
+ });
+
+ let actual=track.getSettings();
+
+ $('focusstatus').textContent=
+
+ actual.focusMode==='manual'
+
+ ?'Manuell fokus aktiv'
+
+ :'Fokuslås kunne ikke bekreftes';
+
+ }catch(e){
+
+ $('focusstatus').textContent=e.message;
+
+ }
+
+};
+
 $('calibrate').onclick=()=>{
 
-  if(!latest || latest.edge) {
+ if(!latest||latest.edge||
 
-    alert(
+ latest.mode!=='front'){
 
-      'Vis hele fronten av en parkert bil først.'
+ alert(
 
-    );
+ 'Velg forfra/bakfra og vis hele fronten av en parkert bil.'
 
-    return;
+ );
 
-  }
+ return;
 
-  let d=Number(
+ }
 
-    prompt(
+ let d=Number(prompt(
 
-      'Målt avstand til bilens front i meter:'
+ 'Målt avstand til bilfront i meter:'
 
-    )
+ ));
 
-  );
+ if(!(d>0))return;
 
-  if(!(d>0)) return;
+ let f=latest.w*d/num('width');
 
-  let f=latest.w*d/num('width');
+ let angle=2*Math.atan(
 
-  let angle=
+ latest.W/(2*f)
 
-    2*Math.atan(latest.W/(2*f))*180/Math.PI;
+ )*180/Math.PI;
 
-  if(angle<35 || angle>130) {
+ if(angle<35||angle>130){
 
-    alert(
+ alert('Kontroller avstand og bilbredde');
 
-      'Urealistisk synsvinkel. Kontroller avstand og bilbredde.'
+ return;
 
-    );
+ }
 
-    return;
+ $('fov').value=angle.toFixed(1);
 
-  }
+ reset();
 
-  $('fov').value=angle.toFixed(1);
+ alert(
 
-  reset();
+ 'Synsvinkel satt til '+
 
-  alert(
+ angle.toFixed(1)+' grader'
 
-    'Synsvinkel satt til '+
-
-    angle.toFixed(1)+
-
-    ' grader. Kalibrer på nytt ved kamerabytte.'
-
-  );
+ );
 
 };
 
