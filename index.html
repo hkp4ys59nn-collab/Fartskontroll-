@@ -1,0 +1,339 @@
+ 
+
+<!DOCTYPE html>
+
+<html lang="no">
+
+<head>
+
+<meta charset="UTF-8">
+
+<meta name="viewport" content="width=device-width, initial-scale=1">
+
+<title>Fartskontroll</title>
+
+<style>
+
+body{background:#111827;color:white;font-family:system-ui;padding:15px}
+
+h1{text-align:center}
+
+button{background:#2563eb;color:white;border:0;border-radius:10px;padding:14px;margin:5px;font-size:16px}
+
+input{font-size:18px;width:80px;padding:6px}
+
+video{width:100%;display:block}
+
+#camera{position:relative;overflow:hidden;border-radius:12px}
+
+.line{position:absolute;top:0;bottom:0;width:3px;background:#facc15}
+
+#a{left:25%}
+
+#b{left:75%}
+
+#speed{font-size:64px;text-align:center;font-weight:bold}
+
+#status,#stats{text-align:center}
+
+label{display:block;margin:15px 0}
+
+</style>
+
+</head>
+
+<body>
+
+<h1>Fartskontroll</h1>
+
+<button onclick="startCamera()">Åpne kamera</button>
+
+<div id="camera">
+
+<video id="video" autoplay playsinline muted></video>
+
+<div class="line" id="a"></div>
+
+<div class="line" id="b"></div>
+
+</div>
+
+<label>Avstand (meter):
+
+<input id="distance" type="number" min="1" value="10">
+
+</label>
+
+<label>Fartsgrense:
+
+<input id="limit" type="number" min="1" value="50">
+
+</label>
+
+<label>Linje A
+
+<input type="range" min="5" max="95" value="25" oninput="move('a',this.value)">
+
+</label>
+
+<label>Linje B
+
+<input type="range" min="5" max="95" value="75" oninput="move('b',this.value)">
+
+</label>
+
+<button onclick="arm()">Automatisk måling</button>
+
+<button onclick="manual()">Manuell passering</button>
+
+<p id="status">Åpne kameraet for å starte</p>
+
+<div id="speed">-- km/t</div>
+
+<p id="stats">Antall biler: 0</p>
+
+<button onclick="exportCSV()">Eksporter statistikk</button>
+
+<p>Testversjon 0.1 – ikke godkjent fartsmåling. Hold mobilen stille. Mål én bil om gangen.</p>
+
+<script>
+
+const el=id=>document.getElementById(id);
+
+const video=el('video');
+
+const canvas=document.createElement('canvas');
+
+canvas.width=320;
+
+canvas.height=180;
+
+const ctx=canvas.getContext('2d',{willReadFrequently:true});
+
+let previous=null;
+
+let enabled=false;
+
+let first=null;
+
+let manualStart=null;
+
+let cooldown=0;
+
+let oldHits=[false,false];
+
+let results=[];
+
+async function startCamera(){
+
+try{
+
+if(video.srcObject)video.srcObject.getTracks().forEach(t=>t.stop());
+
+video.srcObject=await navigator.mediaDevices.getUserMedia({
+
+video:{facingMode:{ideal:'environment'},frameRate:{ideal:60}},audio:false});
+
+await video.play();
+
+el('status').textContent='Kamera klart';
+
+}catch(e){
+
+el('status').textContent='Kamerafeil: '+e.message;
+
+}}
+
+function move(id,value){
+
+el(id).style.left=value+'%';
+
+enabled=false;
+
+first=null;
+
+el('status').textContent='Linjer justert. Start måling på nytt.';
+
+}
+
+function arm(){
+
+if(!video.videoWidth){
+
+el('status').textContent='Åpne kamera først';
+
+return;
+
+}
+
+if(!(Number(el('distance').value)>0)){
+
+el('status').textContent='Oppgi gyldig avstand';
+
+return;
+
+}
+
+enabled=!enabled;
+
+first=null;
+
+previous=null;
+
+oldHits=[false,false];
+
+cooldown=0;
+
+el('status').textContent=enabled?'Venter på bil':'Måling stoppet';
+
+}
+
+function record(dt){
+
+const distance=Number(el('distance').value);
+
+if(!(dt>0&&distance>0))return;
+
+const speed=distance/dt*3.6;
+
+if(!Number.isFinite(speed))return;
+
+const limit=Number(el('limit').value);
+
+results.push({time:new Date().toISOString(),speed,limit});
+
+el('speed').textContent=speed.toFixed(1)+' km/t';
+
+el('speed').style.color=speed>limit?'#ef4444':'#22c55e';
+
+const avg=results.reduce((s,r)=>s+r.speed,0)/results.length;
+
+const max=Math.max(...results.map(r=>r.speed));
+
+const over=results.filter(r=>r.speed>r.limit).length;
+
+el('stats').textContent='Antall: '+results.length+' | Snitt: '+avg.toFixed(1)+' | Maks: '+max.toFixed(1)+' | Over grensen: '+over;
+
+el('status').textContent='Måling registrert';
+
+}
+
+function manual(){
+
+enabled=false;
+
+const now=performance.now();
+
+if(manualStart===null){
+
+manualStart=now;
+
+el('status').textContent='Trykk igjen ved neste linje';
+
+}else{
+
+record((now-manualStart)/1000);
+
+manualStart=null;
+
+}}
+
+function scan(now){
+
+if(enabled&&video.readyState>=2){
+
+ctx.drawImage(video,0,0,320,180);
+
+const data=ctx.getImageData(0,0,320,180).data;
+
+if(previous){
+
+const hits=['a','b'].map(id=>{
+
+const x=Math.round(parseFloat(el(id).style.left||(id==='a'?'25':'75'))*3.2);
+
+let changed=0,total=0;
+
+for(let y=45;y<150;y+=3){
+
+for(let j=Math.max(0,x-3);j<Math.min(320,x+4);j++){
+
+const i=(y*320+j)*4;
+
+const diff=Math.abs(data[i]-previous[i])+Math.abs(data[i+1]-previous[i+1])+Math.abs(data[i+2]-previous[i+2]);
+
+if(diff>90)changed++;
+
+total++;
+
+}}
+
+return changed/total>0.15;
+
+});
+
+const edges=hits.map((h,i)=>h&&!oldHits[i]);
+
+if(first&&now-first.time>10000)first=null;
+
+if(now>cooldown){
+
+if(!first&&edges[0]!==edges[1]){
+
+first={line:edges[0]?0:1,time:now};
+
+el('status').textContent='Første linje passert';
+
+}else if(first&&edges[1-first.line]){
+
+record((now-first.time)/1000);
+
+first=null;
+
+cooldown=now+1500;
+
+}}
+
+oldHits=hits;
+
+}
+
+previous=data;
+
+}
+
+}
+
+function loop(now){
+
+scan(now);
+
+requestAnimationFrame(loop);
+
+}
+
+requestAnimationFrame(loop);
+
+function exportCSV(){
+
+const csv='Tid;Hastighet;Fartsgrense\n'+results.map(r=>r.time+';'+r.speed.toFixed(1).replace('.',',')+';'+r.limit).join('\n');
+
+const url=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));
+
+const link=document.createElement('a');
+
+link.href=url;
+
+link.download='fartskontroll.csv';
+
+link.click();
+
+setTimeout(()=>URL.revokeObjectURL(url),1000);
+
+}
+
+</script>
+
+</body>
+
+</html>
