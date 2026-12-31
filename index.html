@@ -1,798 +1,942 @@
 
 
-<!DOCTYPE html>
+<!doctype html>
 
 <html lang="no">
 
 <head>
 
-<meta charset="UTF-8">
+<meta charset="utf-8">
 
 <meta name="viewport" content="width=device-width,initial-scale=1">
 
-<title>Fartskontroll 0.3</title>
+<title>Fartskontroll 0.4</title>
+
+<style>
+
+body{background:#101820;color:#eee;font:16px system-ui;margin:12px}
+
+main{max-width:900px;margin:auto}
+
+button,input,select{font:inherit;padding:10px;border-radius:8px;border:1px solid #64748b}
+
+button{background:#16734c;color:white}
+
+label{display:block;margin:8px 0}
+
+#view{position:relative}
+
+video{width:100%;display:block}
+
+canvas{position:absolute;inset:0;width:100%;height:100%}
+
+#speed{font-size:52px;color:#75e7a6;text-align:center}
+
+section{background:#202c38;padding:12px;border-radius:10px;margin:10px 0}
+
+small{color:#bac8d5}
+
+input[type=number]{width:90px}
+
+#log{white-space:pre-wrap;font-size:13px}
+
+</style>
 
 <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.22.0/dist/tf.min.js"></script>
 
 <script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/coco-ssd@2.2.3/dist/coco-ssd.min.js"></script>
 
-<style>
-
-*{box-sizing:border-box}
-
-body{margin:0;padding:12px;background:#101827;color:white;font-family:system-ui}
-
-h1{text-align:center;margin:5px}
-
-small{color:#aab5c5}
-
-button{background:#2563eb;color:white;border:0;border-radius:10px;padding:13px;margin:4px;font-size:16px}
-
-input,select{font-size:16px;padding:7px;max-width:100%;border-radius:6px}
-
-input[type=number]{width:85px}
-
-input[type=range]{width:60%}
-
-#camera{position:relative;overflow:hidden;border-radius:12px}
-
-video{width:100%;display:block}
-
-canvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
-
-.line{position:absolute;top:0;bottom:0;width:2px;background:#facc15}
-
-#a{left:25%}
-
-#b{left:75%}
-
-#speed{font-size:64px;font-weight:bold;text-align:center}
-
-.center{text-align:center;padding:5px}
-
-.panel{background:#1e293b;border-radius:12px;padding:12px;margin:10px 0}
-
-label{display:block;margin:12px 0}
-
-.grid{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}
-
-.stat{background:#263449;padding:12px;text-align:center;border-radius:8px}
-
-.stat strong{display:block;font-size:24px}
-
-@media(orientation:landscape){
-
-#layout{display:grid;grid-template-columns:60% 40%;gap:8px}
-
-#speed{font-size:48px}
-
-}
-
-</style>
-
 </head>
 
 <body>
 
-<h1>Fartskontroll</h1>
+<main>
 
-<div class="center"><small>Versjon 0.3 – eksperimentell</small></div>
+<h2>Fartskontroll 0.4 – testversjon</h2>
 
-<button onclick="start()">Åpne kamera og AI</button>
+<button id="start">Start kamera og AI</button>
 
-<div class="center" id="stability">⚪ Sensor ikke aktiv</div>
+<button id="stop">Stopp</button>
 
-<div id="layout">
+<p id="status">Klar til oppstart</p>
 
-<div>
+<div id="view">
 
-<div id="camera">
-
-<video id="video" autoplay muted playsinline></video>
+<video id="video" playsinline muted></video>
 
 <canvas id="overlay"></canvas>
 
-<div class="line" id="a"></div>
-
-<div class="line" id="b"></div>
-
 </div>
 
-<div class="center" id="fps">AI: -- bilder/s</div>
+<section>
 
 <div id="speed">-- km/t</div>
 
-<div class="center" id="quality">Ingen måling</div>
+<div id="detail">Ingen måling</div>
 
-<div class="center" id="status">Klar til oppstart</div>
+<div id="motion">Stabilitet: ukjent</div>
 
-</div>
+</section>
 
-<div>
+<section>
 
-<div class="panel">
+<label>Kamera
 
-<label>Målemodus
+<select id="camera">
+
+<option value="">Bakre kamera (standard)</option>
+
+</select>
+
+</label>
+
+<label>Måleretning
 
 <select id="mode">
 
-<option value="auto">Automatisk estimat</option>
+<option value="auto">Automatisk (eksperimentell)</option>
 
-<option value="manual">Kalibrert avstand</option>
+<option value="front">Forfra / bakfra</option>
 
-</select></label>
+<option value="side">Fra siden</option>
 
-<div id="autoSettings">
+</select>
 
-<label>Antatt billengde (m)
+</label>
 
-<input id="length" type="number" min="2" max="7" step="0.1" value="4.5"></label>
+<label>Horisontal synsvinkel (grader)
 
-<small>Film personbiler mest mulig rett fra siden.</small>
+<input id="fov" type="number" min="35" max="130" value="65">
 
-</div>
+</label>
 
-<div id="manualSettings" hidden>
+<label>Billengde (m)
 
-<label>Avstand (m)
+<input id="length" type="number" min="2" max="7" step="0.1" value="4.5">
 
-<input id="distance" type="number" min="0.1" step="0.1" value="10"></label>
+</label>
 
-</div>
+<label>Bilbredde (m)
 
-<label>Fartsgrense
+<input id="width" type="number" min="1" max="3" step="0.1" value="1.85">
 
-<input id="limit" type="number" min="1" value="50"></label>
+</label>
 
-<label>Følsomhet
+<label>
 
-<select id="sensitivity">
+<input id="test" type="checkbox" checked>
 
-<option value="strict">Høy – stativ</option>
+Vis usikre estimater
 
-<option value="normal" selected>Normal – håndholdt</option>
+</label>
 
-<option value="low">Lav – håndholdt</option>
+<label>Referansehastighet (km/t)
 
-</select></label>
+<input id="reference" type="number" min="0" value="30">
 
-<label>Linje A
+</label>
 
-<input id="ra" type="range" min="5" max="95" value="25"></label>
+<button id="calibrate">Kalibrer synsvinkel</button>
 
-<label>Linje B
+<small>
 
-<input id="rb" type="range" min="5" max="95" value="75"></label>
+Hold telefonen stille. Kalibrering: parker en bil rett foran kameraet, mål avstand til fronten og bilens bredde. Ikke stå i kjørebanen.
 
-<label><input id="sound" type="checkbox"> Lydvarsel</label>
+</small>
 
-</div>
+</section>
 
-<button id="toggle" onclick="toggle()">Start måling</button>
+<section>
 
-<button onclick="reset()">Nullstill</button>
+<b>Feilsøking</b>
 
-<button onclick="exportCSV()">Eksporter CSV</button>
+<div id="log">Ingen data</div>
 
-</div>
+</section>
 
-</div>
+<small>
 
-<div class="grid panel">
+Eksperimentell måling, ikke godkjent fartsmåler.
 
-<div class="stat">Antall<strong id="count">0</strong></div>
+Ukjent bilstørrelse, perspektiv, kamerabevegelse og feil synsvinkel kan gi store feil.
 
-<div class="stat">Snitt km/t<strong id="avg">--</strong></div>
+Bruk fra et trygt sted utenfor veien.
 
-<div class="stat">Maks km/t<strong id="max">--</strong></div>
+</small>
 
-<div class="stat">Over grensen<strong id="over">0</strong></div>
-
-</div>
-
-<small>Automatisk modus bruker antatt billengde, ikke LiDAR. Perspektiv, kjøretøystørrelse og kamerabevegelse kan gi store feil. Hold mobilen stille. Ikke godkjent fartsmåling.</small>
+</main>
 
 <script>
 
-const $=id=>document.getElementById(id);
+const $ = id => document.getElementById(id);
 
-const video=$('video');
+const v = $('video');
 
-const canvas=$('overlay');
+const c = $('overlay');
 
-const ctx=canvas.getContext('2d');
+const ctx = c.getContext('2d');
 
-const snap=document.createElement('canvas');
+let model;
 
-const sc=snap.getContext('2d');
+let stream;
 
-let model=null,stream=null,active=false,starting=false;
+let running = false;
 
-let tracks=[],nextId=1,epoch=0;
+let generation = 0;
 
-let sensor=false,lastSensor=0,lastMotion=0;
+let tracks = [];
 
-let results=[],audio=null,lastFrame=0,fps=0;
+let lastMotion = 0;
 
-const keys=['mode','length','distance','limit','sensitivity','ra','rb','sound'];
+let motionSeen = 0;
 
-const settings={
+let lastFrame = 0;
 
-strict:[5,0.6,1000],
+let latest = null;
 
-normal:[12,1.2,500],
+const num = id => Number($(id).value);
 
-low:[20,2,300]
+function log(s) {
+
+  $('log').textContent = s;
+
+}
+
+function reset() {
+
+  tracks = [];
+
+  latest = null;
+
+  $('speed').textContent = '-- km/t';
+
+  $('detail').textContent = 'Ingen måling';
+
+}
+
+window.addEventListener('devicemotion', e => {
+
+  const r = e.rotationRate;
+
+  const a = e.acceleration;
+
+  motionSeen = performance.now();
+
+  if (
+
+    (r && Math.hypot(
+
+      r.alpha || 0,
+
+      r.beta || 0,
+
+      r.gamma || 0
+
+    ) > 12) ||
+
+    (a && Math.hypot(
+
+      a.x || 0,
+
+      a.y || 0,
+
+      a.z || 0
+
+    ) > 1.2)
+
+  ) {
+
+    lastMotion = motionSeen;
+
+  }
+
+});
+
+function iou(a, b) {
+
+  let x = Math.max(a[0], b[0]);
+
+  let y = Math.max(a[1], b[1]);
+
+  let w = Math.max(0,
+
+    Math.min(a[0]+a[2], b[0]+b[2])-x
+
+  );
+
+  let h = Math.max(0,
+
+    Math.min(a[1]+a[3], b[1]+b[3])-y
+
+  );
+
+  return w*h /
+
+    (a[2]*a[3]+b[2]*b[3]-w*h || 1);
+
+}
+
+function median(a) {
+
+  let b = [...a].sort((x,y)=>x-y);
+
+  return b[Math.floor(b.length/2)];
+
+}
+
+function slope(p,k) {
+
+  let t = p.map(x=>x.t-p[0].t);
+
+  let m = t.reduce((a,b)=>a+b,0)/t.length;
+
+  let y = p.reduce((a,b)=>a+b[k],0)/p.length;
+
+  return t.reduce(
+
+    (a,b,i)=>a+(b-m)*(p[i][k]-y),0
+
+  ) / (
+
+    t.reduce((a,b)=>a+(b-m)**2,0)||1
+
+  );
+
+}
+
+function measure(tr,t) {
+
+  let p = tr.samples.filter(s=>t-s.t<1.5);
+
+  if (
+
+    p.length<4 ||
+
+    p.at(-1).t-p[0].t<.35
+
+  ) {
+
+    return 'Venter på flere sporingspunkter: '+p.length;
+
+  }
+
+  let vx = slope(p,'x');
+
+  let vz = slope(p,'z');
+
+  let speed = 3.6*Math.hypot(vx,vz);
+
+  let z = p.at(-1).z;
+
+  let reasons = [];
+
+  if (
+
+    !motionSeen ||
+
+    performance.now()-motionSeen>1500
+
+  ) {
+
+    reasons.push('bevegelsessensor utilgjengelig');
+
+  }
+
+  if(p.some(s=>s.edge))
+
+    reasons.push('bil delvis utenfor bildet');
+
+  if(p.some(s=>s.moving))
+
+    reasons.push('kamerabevegelse');
+
+  if(p.some(s=>s.mode!==p[0].mode))
+
+    reasons.push('skiftende bilvinkel');
+
+  if(
+
+    speed>180 ||
+
+    speed<2 ||
+
+    !Number.isFinite(speed)
+
+  ) {
+
+    reasons.push('hastighet utenfor testområde');
+
+  }
+
+  let dt = p.at(-1).t-p[0].t;
+
+  let residual = Math.sqrt(
+
+    p.reduce((sum,s)=>
+
+      sum+
+
+      (s.x-p[0].x-vx*(s.t-p[0].t))**2+
+
+      (s.z-p[0].z-vz*(s.t-p[0].t))**2,
+
+    0)/p.length
+
+  );
+
+  if(
+
+    residual>Math.max(.5,speed/3.6*dt*.25)
+
+  ) {
+
+    reasons.push('ujevn sporing');
+
+  }
+
+  let direction =
+
+    Math.abs(vz)>Math.abs(vx)*1.2
+
+    ? (vz<0?'Mot deg':'Fra deg')
+
+    : 'Fra siden / skrått';
+
+  if(!reasons.length || $('test').checked) {
+
+    $('speed').textContent =
+
+      Number.isFinite(speed)
+
+      ? speed.toFixed(1)+' km/t'
+
+      : '--';
+
+    $('detail').textContent =
+
+      direction+
+
+      ' · ca. '+z.toFixed(1)+' m dybde'+
+
+      ' · '+(
+
+        reasons.length
+
+        ? 'Usikker'
+
+        : 'Foreløpig estimat'
+
+      )+
+
+      ' · avvik fra referanse: '+
+
+      (speed-num('reference')).toFixed(1)+
+
+      ' km/t';
+
+  }
+
+  return 'Punkter: '+p.length+
+
+    ' | tid: '+dt.toFixed(2)+' s\n'+
+
+    'Sidefart: '+(vx*3.6).toFixed(1)+
+
+    ' | dybdefart: '+(vz*3.6).toFixed(1)+
+
+    ' km/t\n'+
+
+    (
+
+      reasons.length
+
+      ? 'Usikker: '+reasons.join(', ')
+
+      : 'Ingen interne advarsler (ikke verifisert)'
+
+    );
+
+}
+
+async function loop(g) {
+
+  if(!running || g!==generation) return;
+
+  try {
+
+    let now = performance.now();
+
+    let t = now/1000;
+
+    let W = v.videoWidth;
+
+    let H = v.videoHeight;
+
+    if(!W) {
+
+      requestAnimationFrame(()=>loop(g));
+
+      return;
+
+    }
+
+    if(c.width!==W || c.height!==H) {
+
+      c.width=W;
+
+      c.height=H;
+
+    }
+
+    let predictions =
+
+      await model.detect(v,10,.45);
+
+    if(!running || g!==generation) return;
+
+    ctx.clearRect(0,0,W,H);
+
+    let moving = now-lastMotion<500;
+
+    $('motion').textContent =
+
+      'Stabilitet: '+
+
+      (
+
+        !motionSeen || now-motionSeen>1500
+
+        ? 'ukjent'
+
+        : moving
+
+          ? 'bevegelse'
+
+          : 'grønn'
+
+      )+
+
+      ' | AI '+
+
+      (
+
+        lastFrame
+
+        ? 1000/(now-lastFrame)
+
+        : 0
+
+      ).toFixed(1)+' fps';
+
+    lastFrame=now;
+
+    tracks=tracks.filter(q=>t-q.last<.6);
+
+    let used=new Set();
+
+    let messages=[];
+
+    let f=W/(
+
+      2*Math.tan(num('fov')*Math.PI/360)
+
+    );
+
+    for(let d of predictions.filter(d=>
+
+      ['car','truck','bus','motorcycle']
+
+      .includes(d.class)
+
+    )) {
+
+      let b=d.bbox;
+
+      let [x,y,w,h]=b;
+
+      ctx.strokeStyle='#55ff99';
+
+      ctx.lineWidth=3;
+
+      ctx.strokeRect(...b);
+
+      ctx.font='18px sans-serif';
+
+      ctx.fillStyle='#55ff99';
+
+      ctx.fillText(
+
+        d.class,x,Math.max(18,y-4)
+
+      );
+
+      if(d.class!=='car') {
+
+        messages.push(
+
+          d.class+
+
+          ': bare personbil støttes i denne testen'
+
+        );
+
+        continue;
+
+      }
+
+      let tr=tracks
+
+        .filter(q=>!used.has(q))
+
+        .map(q=>({q,s:iou(q.b,b)}))
+
+        .sort((a,b)=>b.s-a.s)[0];
+
+      tr=tr && tr.s>.06 ? tr.q : null;
+
+      if(!tr) {
+
+        tr={
+
+          b,
+
+          last:t,
+
+          samples:[]
+
+        };
+
+        tracks.push(tr);
+
+      }
+
+      used.add(tr);
+
+      tr.b=b;
+
+      tr.last=t;
+
+      let mode=$('mode').value;
+
+      if(mode==='auto') {
+
+        mode=w/h>1.8?'side':'front';
+
+      }
+
+      let size=mode==='side'
+
+        ? num('length')
+
+        : num('width');
+
+      let z=f*size/w;
+
+      let X=(x+w/2-W/2)*z/f;
+
+      let edge=
+
+        x<W*.015 ||
+
+        x+w>W*.985 ||
+
+        y<H*.01 ||
+
+        y+h>H*.99;
+
+      latest={w,W,edge,mode};
+
+      if(
+
+        !Number.isFinite(z) ||
+
+        z<=0 ||
+
+        w<20
+
+      ) {
+
+        messages.push(
+
+          'Bil for liten eller ugyldig kalibrering'
+
+        );
+
+        continue;
+
+      }
+
+      tr.samples.push({
+
+        t,
+
+        x:X,
+
+        z,
+
+        edge,
+
+        moving,
+
+        mode
+
+      });
+
+      tr.samples=tr.samples.filter(
+
+        s=>t-s.t<2
+
+      );
+
+      messages.push(measure(tr,t));
+
+    }
+
+    log(
+
+      messages.join('\n---\n') ||
+
+      'Ingen bil gjenkjent'
+
+    );
+
+  } catch(e) {
+
+    log('AI-feil: '+e.message);
+
+  }
+
+  if(running && g===generation) {
+
+    requestAnimationFrame(()=>loop(g));
+
+  }
+
+}
+
+function stop() {
+
+  running=false;
+
+  generation++;
+
+  if(stream) {
+
+    stream.getTracks().forEach(t=>t.stop());
+
+  }
+
+  stream=null;
+
+  v.srcObject=null;
+
+  $('status').textContent='Stoppet';
+
+}
+
+$('stop').onclick=stop;
+
+$('start').onclick=async()=>{
+
+  stop();
+
+  reset();
+
+  let g=generation;
+
+  try {
+
+    if(
+
+      typeof DeviceMotionEvent!=='undefined' &&
+
+      typeof DeviceMotionEvent.requestPermission==='function'
+
+    ) {
+
+      try {
+
+        await DeviceMotionEvent.requestPermission();
+
+      } catch(e) {}
+
+    }
+
+    $('status').textContent='Starter kamera…';
+
+    let id=$('camera').value;
+
+    let s=await navigator.mediaDevices.getUserMedia({
+
+      audio:false,
+
+      video:{
+
+        ...(
+
+          id
+
+          ? {deviceId:{exact:id}}
+
+          : {facingMode:{ideal:'environment'}}
+
+        ),
+
+        width:{ideal:640},
+
+        height:{ideal:480}
+
+      }
+
+    });
+
+    if(g!==generation) {
+
+      s.getTracks().forEach(t=>t.stop());
+
+      return;
+
+    }
+
+    stream=s;
+
+    v.srcObject=s;
+
+    await v.play();
+
+    let devices=
+
+      await navigator.mediaDevices.enumerateDevices();
+
+    $('camera').replaceChildren(
+
+      new Option('Bakre kamera (standard)','')
+
+    );
+
+    devices
+
+      .filter(d=>d.kind==='videoinput')
+
+      .forEach((d,i)=>
+
+        $('camera').add(
+
+          new Option(
+
+            d.label||'Kamera '+(i+1),
+
+            d.deviceId
+
+          )
+
+        )
+
+      );
+
+    $('camera').value=id;
+
+    $('status').textContent='Laster AI…';
+
+    if(!model) {
+
+      model=await cocoSsd.load({
+
+        base:'lite_mobilenet_v2'
+
+      });
+
+    }
+
+    if(g!==generation) return;
+
+    running=true;
+
+    $('status').textContent='AI klar – testmodus';
+
+    loop(g);
+
+  } catch(e) {
+
+    $('status').textContent=
+
+      'Oppstart mislyktes: '+e.message;
+
+  }
 
 };
 
-try{
+$('camera').onchange=()=>{
 
-results=JSON.parse(localStorage.getItem('fart03results')||'[]');
-
-const saved=JSON.parse(localStorage.getItem('fart03settings')||'{}');
-
-keys.forEach(k=>{
-
-if(saved[k]!==undefined){
-
-if(k==='sound')$(k).checked=saved[k];
-
-else $(k).value=saved[k];
-
-}
-
-});
-
-}catch(e){}
-
-function status(s){$('status').textContent=s}
-
-function invalidate(){
-
-tracks=[];
-
-epoch++;
-
-}
-
-function adjust(){
-
-invalidate();
-
-$('a').style.left=$('ra').value+'%';
-
-$('b').style.left=$('rb').value+'%';
-
-$('autoSettings').hidden=$('mode').value!=='auto';
-
-$('manualSettings').hidden=$('mode').value!=='manual';
-
-const saved={};
-
-keys.forEach(k=>saved[k]=k==='sound'?$(k).checked:$(k).value);
-
-try{localStorage.setItem('fart03settings',JSON.stringify(saved))}catch(e){}
-
-}
-
-keys.forEach(k=>$(k).addEventListener('input',adjust));
-
-adjust();
-
-async function start(){
-
-if(starting||model)return;
-
-starting=true;
-
-try{
-
-if(typeof DeviceMotionEvent!=='undefined'){
-
-let permission='granted';
-
-if(typeof DeviceMotionEvent.requestPermission==='function'){
-
-try{permission=await DeviceMotionEvent.requestPermission()}
-
-catch(e){permission='denied'}
-
-}
-
-if(permission==='granted')window.addEventListener('devicemotion',motion);
-
-}
-
-stream=await navigator.mediaDevices.getUserMedia({
-
-video:{facingMode:{ideal:'environment'},width:{ideal:1280},height:{ideal:720},frameRate:{ideal:60}},
-
-audio:false});
-
-video.srcObject=stream;
-
-await video.play();
-
-status('Laster AI-modell...');
-
-await tf.ready();
-
-model=await cocoSsd.load({base:'lite_mobilenet_v2'});
-
-status('AI klar');
-
-loop();
-
-}catch(e){
-
-status('Oppstartsfeil: '+e.message);
-
-if(stream)stream.getTracks().forEach(t=>t.stop());
-
-}finally{starting=false}
-
-}
-
-function motion(e){
-
-const r=e.rotationRate,a=e.acceleration;
-
-let rotation=0,acceleration=0,valid=false;
-
-if(r&&[r.alpha,r.beta,r.gamma].every(Number.isFinite)){
-
-rotation=Math.hypot(r.alpha,r.beta,r.gamma);
-
-valid=true;
-
-}
-
-if(a&&[a.x,a.y,a.z].every(Number.isFinite)){
-
-acceleration=Math.hypot(a.x,a.y,a.z);
-
-valid=true;
-
-}
-
-if(!valid)return;
-
-sensor=true;
-
-lastSensor=performance.now();
-
-const s=settings[$('sensitivity').value];
-
-if(rotation>s[0]||acceleration>s[1]){
-
-lastMotion=lastSensor;
-
-invalidate();
-
-}
-
-}
-
-function stable(){
-
-return sensor&&performance.now()-lastSensor<1500&&
-
-performance.now()-lastMotion>settings[$('sensitivity').value][2];
-
-}
-
-setInterval(()=>{
-
-$('stability').textContent=
-
-!sensor||performance.now()-lastSensor>1500?
-
-'⚪ Bevegelsessensor utilgjengelig':
-
-stable()?'🟢 Mobil stabil':'🔴 Hold mobilen stille';
-
-},150);
-
-function toggle(){
-
-if(!model){status('Åpne kamera og AI først');return}
-
-if(Math.abs(+$('ra').value-+$('rb').value)<5){
-
-status('Øk avstanden mellom linjene');return
-
-}
-
-if(!(+$('distance').value>0)||!(+$('length').value>0)){
-
-status('Kontroller avstandsinnstillingene');return
-
-}
-
-active=!active;
-
-invalidate();
-
-$('toggle').textContent=active?'Stopp måling':'Start måling';
-
-status(active?'Venter på kjøretøy':'Måling stoppet');
-
-try{
-
-audio=audio||new(window.AudioContext||window.webkitAudioContext)();
-
-audio.resume();
-
-}catch(e){}
-
-}
-
-function beep(){
-
-if(!audio||!$('sound').checked)return;
-
-const o=audio.createOscillator(),g=audio.createGain();
-
-o.frequency.value=850;
-
-g.gain.value=0.12;
-
-o.connect(g);g.connect(audio.destination);
-
-o.start();o.stop(audio.currentTime+0.2);
-
-}
-
-function stats(){
-
-const n=results.length;
-
-$('count').textContent=n;
-
-$('avg').textContent=n?(results.reduce((s,r)=>s+r.speed,0)/n).toFixed(1):'--';
-
-$('max').textContent=n?Math.max(...results.map(r=>r.speed)).toFixed(1):'--';
-
-$('over').textContent=results.filter(r=>r.speed>r.limit).length;
-
-}
-
-function save(){
-
-try{localStorage.setItem('fart03results',JSON.stringify(results))}catch(e){}
-
-stats();
-
-}
-
-function median(a){
-
-const b=[...a].sort((x,y)=>x-y);
-
-return b[Math.floor(b.length/2)];
-
-}
-
-function record(t,c){
-
-const dt=(c.time-t.first.time)/1000;
-
-if(dt<0.15||dt>20)return;
-
-const mode=$('mode').value;
-
-let distance=+$('distance').value;
-
-let quality='Begrenset målekvalitet';
-
-if(mode==='auto'){
-
-if(t.kind!=='car'||t.widths.length<3)return;
-
-const width=median(t.widths);
-
-const ratio=median(t.ratios);
-
-const spread=(Math.max(...t.widths)-Math.min(...t.widths))/width;
-
-if(width<0.025||ratio<1.5||spread>0.35){
-
-status('Forkastet: usikker størrelse eller kameravinkel');
-
-return;
-
-}
-
-distance=Math.abs(+$('ra').value-+$('rb').value)/100*
-
-(+$('length').value)/width;
-
-quality='Grovt estimat – antatt billengde';
-
-}else if(t.samples>=5&&t.maxGap<150){
-
-quality='Flere gode sporingspunkter';
-
-}
-
-const speed=distance/dt*3.6;
-
-if(!Number.isFinite(speed)||speed<1||speed>250)return;
-
-const limit=+$('limit').value;
-
-results.push({
-
-time:new Date().toISOString(),speed,limit,
-
-mode,distance,quality,kind:t.kind
-
-});
-
-$('speed').textContent=(mode==='auto'?'≈ ':'')+speed.toFixed(1)+' km/t';
-
-$('speed').style.color=speed>limit?'#ef4444':'#22c55e';
-
-$('quality').textContent=quality+' | Beregnet strekning: '+distance.toFixed(1)+' m';
-
-status('Kjøretøy registrert');
-
-if(speed>limit)beep();
-
-save();
-
-}
-
-function iou(a,b){
-
-const x=Math.max(a[0],b[0]),y=Math.max(a[1],b[1]);
-
-const w=Math.max(0,Math.min(a[0]+a[2],b[0]+b[2])-x);
-
-const h=Math.max(0,Math.min(a[1]+a[3],b[1]+b[3])-y);
-
-return w*h/(a[2]*a[3]+b[2]*b[3]-w*h||1);
-
-}
-
-async function loop(){
-
-try{
-
-if(video.readyState>=2){
-
-const w=video.videoWidth,h=video.videoHeight;
-
-if(canvas.width!==w||canvas.height!==h){
-
-canvas.width=w;canvas.height=h;
-
-snap.width=w;snap.height=h;
-
-invalidate();
-
-}
-
-const now=performance.now();
-
-const frameEpoch=epoch;
-
-sc.drawImage(video,0,0,w,h);
-
-if(lastFrame){
-
-const instant=1000/(now-lastFrame);
-
-fps=fps?fps*0.8+instant*0.2:instant;
-
-}
-
-lastFrame=now;
-
-$('fps').textContent='AI: '+fps.toFixed(1)+' bilder/s';
-
-const predictions=await model.detect(snap,20,0.5);
-
-ctx.clearRect(0,0,w,h);
-
-const vehicles=predictions.filter(p=>
-
-['car','truck','bus','motorcycle'].includes(p.class));
-
-const canMeasure=active&&stable()&&frameEpoch===epoch;
-
-if(!canMeasure)tracks=[];
-
-if(active&&!stable())status('Venter på stabil mobil');
-
-const lines=[+$('ra').value/100,+$('rb').value/100];
-
-const used=new Set();
-
-tracks=tracks.filter(t=>now-t.time<600);
-
-for(const p of vehicles){
-
-const [x,y,bw,bh]=p.bbox;
-
-const cx=(x+bw/2)/w;
-
-ctx.strokeStyle='#4ade80';
-
-ctx.lineWidth=Math.max(3,w/300);
-
-ctx.strokeRect(x,y,bw,bh);
-
-ctx.fillStyle='#4ade80';
-
-ctx.font=Math.max(16,w/45)+'px sans-serif';
-
-ctx.fillText(p.class+' '+Math.round(p.score*100)+'%',x,Math.max(25,y-5));
-
-if(!canMeasure)continue;
-
-if($('mode').value==='auto'&&p.class!=='car')continue;
-
-let best=null,score=0.08;
-
-for(const t of tracks){
-
-if(used.has(t.id)||t.kind!==p.class)continue;
-
-const s=iou(t.box,p.bbox);
-
-if(s>score){score=s;best=t}
-
-}
-
-if(!best){
-
-best={
-
-id:nextId++,kind:p.class,x:cx,time:now,
-
-box:p.bbox,first:null,done:false,
-
-widths:[bw/w],ratios:[bw/bh],
-
-samples:1,maxGap:0
+  if(running) $('start').click();
 
 };
 
-tracks.push(best);
+for(let id of ['mode','fov','length','width']) {
 
-}else{
-
-const gap=now-best.time;
-
-best.widths.push(bw/w);
-
-best.ratios.push(bw/bh);
-
-best.samples++;
-
-best.maxGap=Math.max(best.maxGap,gap);
-
-const crossings=[];
-
-if(gap<=350&&cx!==best.x){
-
-lines.forEach((line,i)=>{
-
-if((best.x<line&&cx>=line)||(best.x>line&&cx<=line)){
-
-crossings.push({
-
-line:i,
-
-time:best.time+(line-best.x)/(cx-best.x)*gap,
-
-direction:Math.sign(cx-best.x)
-
-});
+  $(id).onchange=reset;
 
 }
 
-});
+$('calibrate').onclick=()=>{
 
-}else if(gap>350){best.first=null}
+  if(!latest || latest.edge) {
 
-crossings.sort((a,b)=>a.time-b.time);
+    alert(
 
-for(const c of crossings){
+      'Vis hele fronten av en parkert bil først.'
 
-if(best.done)break;
+    );
 
-if(!best.first){
+    return;
 
-best.first=c;
+  }
 
-best.widths=[best.box[2]/w,bw/w];
+  let d=Number(
 
-best.ratios=[best.box[2]/best.box[3],bw/bh];
+    prompt(
 
-best.samples=2;
+      'Målt avstand til bilens front i meter:'
 
-best.maxGap=gap;
+    )
 
-}else if(c.line!==best.first.line&&c.direction===best.first.direction){
+  );
 
-record(best,c);
+  if(!(d>0)) return;
 
-best.done=true;
+  let f=latest.w*d/num('width');
 
-}else{best.first=c}
+  let angle=
 
-}
+    2*Math.atan(latest.W/(2*f))*180/Math.PI;
 
-best.x=cx;
+  if(angle<35 || angle>130) {
 
-best.time=now;
+    alert(
 
-best.box=p.bbox;
+      'Urealistisk synsvinkel. Kontroller avstand og bilbredde.'
 
-}
+    );
 
-used.add(best.id);
+    return;
 
-}
+  }
 
-}
+  $('fov').value=angle.toFixed(1);
 
-}catch(e){status('AI-feil: '+e.message)}
+  reset();
 
-finally{setTimeout(loop,20)}
+  alert(
 
-}
+    'Synsvinkel satt til '+
 
-function reset(){
+    angle.toFixed(1)+
 
-if(!confirm('Slette målehistorikken?'))return;
+    ' grader. Kalibrer på nytt ved kamerabytte.'
 
-results=[];
+  );
 
-invalidate();
-
-$('speed').textContent='-- km/t';
-
-$('speed').style.color='white';
-
-$('quality').textContent='Ingen måling';
-
-save();
-
-}
-
-function exportCSV(){
-
-const csv='Tid;Hastighet;Fartsgrense;Modus;Avstand;Kvalitet;Type\n'+
-
-results.map(r=>[
-
-r.time,r.speed.toFixed(1).replace('.',','),
-
-r.limit,r.mode,r.distance.toFixed(2).replace('.',','),
-
-r.quality,r.kind
-
-].join(';')).join('\n');
-
-const url=URL.createObjectURL(new Blob(['\uFEFF'+csv],{type:'text/csv;charset=utf-8'}));
-
-const a=document.createElement('a');
-
-a.href=url;
-
-a.download='fartskontroll03.csv';
-
-a.click();
-
-setTimeout(()=>URL.revokeObjectURL(url),1000);
-
-}
-
-stats();
+};
 
 </script>
 
